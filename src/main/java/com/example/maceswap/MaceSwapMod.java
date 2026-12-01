@@ -31,7 +31,7 @@ public class MaceSwapMod implements ClientModInitializer {
 
     private static final double REACH = 6.0;
     private static final double FOV = 200.0;
-    private static final double MIN_FALL_DISTANCE = 0.0;
+    private static final double MIN_FALL_DISTANCE = 1.5;
 
     private static final long SWITCH_DELAY_MS = 30;
     private static final long RETURN_DELAY_MS = 120;
