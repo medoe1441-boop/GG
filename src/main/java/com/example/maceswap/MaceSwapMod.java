@@ -2,17 +2,18 @@
 package com.example.maceswap;
 
 import com.mojang.blaze3d.platform.InputConstants;
+
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.player.Inventory;
@@ -20,27 +21,26 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * Client-side only.
- * Switches to the mace when a player gets close.
- * Supports Stun Slam.
- * Press Page Down to toggle the mod.
- * Shows a small status lamp for one second.
- */
+import org.joml.Matrix3x2fStack;
 
 public class MaceSwapMod implements ClientModInitializer {
 
     // ---- ORIGINAL SETTINGS (UNCHANGED) ----
+
     private static final double REACH = 6.0;
     private static final double FOV = 200.0;
     private static final double MIN_FALL_DISTANCE = 0.0;
+
     private static final long SWITCH_DELAY_MS = 30;
     private static final long RETURN_DELAY_MS = 120;
+
     private static final boolean SWITCH_BACK = true;
     private static final boolean AIR_ONLY = true;
     private static final boolean RETURN_ON_LAND = true;
+
     private static final boolean STUN_SLAM = true;
     private static final long STUN_SWAP_DELAY_MS = 30;
+
     // ---------------------------------------
 
     private static KeyMapping toggleKey;
@@ -48,6 +48,7 @@ public class MaceSwapMod implements ClientModInitializer {
     private boolean enabled = true;
 
     private int previousSlot = -1;
+
     private long detectedAt = 0;
     private long returnAt = 0;
     private long stunAt = 0;
@@ -60,6 +61,8 @@ public class MaceSwapMod implements ClientModInitializer {
 
     // Status lamp timer
     private long statusUntil = 0;
+
+    // ================= INITIALIZATION =================
 
     @Override
     public void onInitializeClient() {
@@ -77,7 +80,7 @@ public class MaceSwapMod implements ClientModInitializer {
                 )
         );
 
-        // Register the status lamp
+        // Register HUD lamp
         HudElementRegistry.attachElementBefore(
                 VanillaHudElements.CHAT,
                 Identifier.fromNamespaceAndPath("maceswap", "status_lamp"),
@@ -94,32 +97,37 @@ public class MaceSwapMod implements ClientModInitializer {
             DeltaTracker deltaTracker
     ) {
 
-        // Hide after one second
+        // Hide after 1 second
         if (System.currentTimeMillis() >= statusUntil) {
             return;
         }
 
-        int size = 2;
-        int margin = 8;
+        // Fractional size
+        float size = 0.3f;
+        float margin = 8.0f;
 
         // Bottom-right position
-        int x = graphics.guiWidth() - size - margin;
-        int y = graphics.guiHeight() - size - margin;
-
-        // Small dark border
-        graphics.fill(
-                x, y,
-                x + size, y + size,
-                0xAA111111
-        );
+        float x = graphics.guiWidth() - margin - size;
+        float y = graphics.guiHeight() - margin - size;
 
         // Green = ON / Red = OFF
         int color = enabled ? 0xFF39E66D : 0xFFFF4545;
 
-        // Pixel-style LED
-        graphics.fill(x + 2, y + 0, x + 6, y + 1, color);
-        graphics.fill(x + 1, y + 1, x + 7, y + 7, color);
-        graphics.fill(x + 2, y + 7, x + 6, y + 8, color);
+        Matrix3x2fStack matrices = graphics.pose();
+
+        matrices.pushMatrix();
+
+        matrices.translate(x, y);
+        matrices.scale(size, size);
+
+        // Draw one tiny pixel
+        graphics.fill(
+                0, 0,
+                1, 1,
+                color
+        );
+
+        matrices.popMatrix();
     }
 
     // ================= RESET =================
@@ -174,15 +182,11 @@ public class MaceSwapMod implements ClientModInitializer {
 
         // ---- stun slam: holding an axe ----
 
-        if (!onAxe) {
-            stunAt = 0;
-        }
+        if (!onAxe) stunAt = 0;
 
         if (STUN_SLAM && onAxe) {
 
-            if (clicked && stunAt == 0
-                    && hasTargetInFront(mc, me)) {
-
+            if (clicked && stunAt == 0 && hasTargetInFront(mc, me)) {
                 stunAt = now + STUN_SWAP_DELAY_MS;
             }
 
@@ -208,11 +212,10 @@ public class MaceSwapMod implements ClientModInitializer {
         if (previousSlot != -1 && !onMace) {
 
             previousSlot = -1;
-
             returnAt = 0;
         }
 
-        // After a click with the mace: schedule return
+        // After a click with the mace: schedule the return
 
         if (SWITCH_BACK && previousSlot != -1
                 && onMace && clicked && returnAt == 0) {
@@ -220,7 +223,7 @@ public class MaceSwapMod implements ClientModInitializer {
             returnAt = now + RETURN_DELAY_MS;
         }
 
-        // Return when landed without hitting
+        // Landed while holding the mace without hitting
 
         if (SWITCH_BACK && AIR_ONLY && RETURN_ON_LAND
                 && previousSlot != -1 && onMace
@@ -239,7 +242,6 @@ public class MaceSwapMod implements ClientModInitializer {
             }
 
             previousSlot = -1;
-
             returnAt = 0;
 
             return;
@@ -255,15 +257,13 @@ public class MaceSwapMod implements ClientModInitializer {
             peakY = y;
         }
 
-        boolean fallOk =
-                (peakY - y) >= MIN_FALL_DISTANCE;
+        boolean fallOk = (peakY - y) >= MIN_FALL_DISTANCE;
 
         boolean airOk = !AIR_ONLY || !ground;
 
         if (ground != lastOnGround) {
 
             locked = false;
-
             lastOnGround = ground;
         }
 
@@ -306,7 +306,6 @@ public class MaceSwapMod implements ClientModInitializer {
                 }
 
                 previousSlot = -1;
-
                 returnAt = 0;
             }
         }
@@ -325,9 +324,9 @@ public class MaceSwapMod implements ClientModInitializer {
 
         for (Player other : mc.level.players()) {
 
-            if (other == me
-                    || other.isSpectator()
-                    || !other.isAlive()) continue;
+            if (other == me || other.isSpectator() || !other.isAlive()) {
+                continue;
+            }
 
             if (me.distanceTo(other) > REACH) continue;
 
@@ -360,9 +359,9 @@ public class MaceSwapMod implements ClientModInitializer {
 
         for (Player other : mc.level.players()) {
 
-            if (other == me
-                    || other.isSpectator()
-                    || !other.isAlive()) continue;
+            if (other == me || other.isSpectator() || !other.isAlive()) {
+                continue;
+            }
 
             best = Math.min(best, me.distanceTo(other));
         }
