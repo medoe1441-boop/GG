@@ -19,7 +19,7 @@ public class MaceSwapMod implements ClientModInitializer {
     // ---- settings (change and rebuild) ----
     private static final double REACH = 6.0;             // blocks
     private static final double FOV = 200.0;             // degrees
-    private static final double MIN_FALL_DISTANCE = 0.0; // 0 = swap on the ground or in the air
+    private static final double MIN_FALL_DISTANCE = 3.0; // 0 = swap even when standing on the ground
     private static final long SWITCH_DELAY_MS = 30;      // wait before swapping to the mace
     private static final long RETURN_DELAY_MS = 120;     // wait after your click before swapping back
     private static final boolean SWITCH_BACK = true;
@@ -30,7 +30,6 @@ public class MaceSwapMod implements ClientModInitializer {
     private long returnAt = 0;
     private boolean locked = false;        // no re-swap until the situation resets
     private boolean lastAttackDown = false;
-    private boolean lastOnGround = true;
     private double peakY = Double.NaN;
 
     @Override
@@ -65,7 +64,7 @@ public class MaceSwapMod implements ClientModInitializer {
         if (returnAt != 0 && now >= returnAt) {
             if (previousSlot != -1 && onMace) {
                 inv.setSelectedSlot(previousSlot);
-                locked = true; // don't jump back to the mace while the same situation lasts
+                locked = true; // don't jump back to the mace while the same target is still there
             }
             previousSlot = -1;
             returnAt = 0;
@@ -78,13 +77,6 @@ public class MaceSwapMod implements ClientModInitializer {
         double y = me.getY();
         if (Double.isNaN(peakY) || me.onGround() || y > peakY) peakY = y;
         boolean fallOk = (peakY - y) >= MIN_FALL_DISTANCE;
-
-        // jumping or landing resets the lock, so it can swap to the mace again
-        boolean ground = me.onGround();
-        if (ground != lastOnGround) {
-            locked = false;
-            lastOnGround = ground;
-        }
 
         boolean targetInReach = hasTargetInFront(mc, me);
         if (!targetInReach || !fallOk) locked = false;
