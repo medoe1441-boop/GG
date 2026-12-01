@@ -16,8 +16,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Client-side only. Switches the hotbar to the mace when a player is in reach.
- * It NEVER attacks - you do the hitting.
+ * Client-side only. Switches the hotbar to the mace when a player is in reach
+ * AND you are in the air. It NEVER attacks - you do the hitting.
  * Press the toggle key (default K) to turn the mod on or off in game.
  */
 public class MaceSwapMod implements ClientModInitializer {
@@ -29,6 +29,8 @@ public class MaceSwapMod implements ClientModInitializer {
     private static final long SWITCH_DELAY_MS = 30;
     private static final long RETURN_DELAY_MS = 120;
     private static final boolean SWITCH_BACK = true;
+    private static final boolean AIR_ONLY = true;        // swap only while you are in the air
+    private static final boolean RETURN_ON_LAND = true;  // landed holding the mace without hitting -> go back
     private static final boolean STUN_SLAM = true;
     private static final long STUN_SWAP_DELAY_MS = 30;
     // ---------------------------------------
@@ -69,7 +71,6 @@ public class MaceSwapMod implements ClientModInitializer {
     private void onTick(Minecraft mc) {
         LocalPlayer me = mc.player;
 
-        // toggle key (works any time you are in a world)
         while (toggleKey.consumeClick()) {
             enabled = !enabled;
             resetState();
@@ -91,6 +92,7 @@ public class MaceSwapMod implements ClientModInitializer {
 
         boolean onMace = inv.getItem(inv.getSelectedSlot()).is(Items.MACE);
         boolean onAxe = inv.getItem(inv.getSelectedSlot()).is(ItemTags.AXES);
+        boolean ground = me.onGround();
 
         // ---- stun slam: holding an axe ----
         if (!onAxe) stunAt = 0;
@@ -115,7 +117,13 @@ public class MaceSwapMod implements ClientModInitializer {
             returnAt = 0;
         }
 
+        // after a click with the mace: schedule the return
         if (SWITCH_BACK && previousSlot != -1 && onMace && clicked && returnAt == 0) {
+            returnAt = now + RETURN_DELAY_MS;
+        }
+        // landed while holding the mace and you did not hit: schedule the return
+        if (SWITCH_BACK && AIR_ONLY && RETURN_ON_LAND && previousSlot != -1 && onMace
+                && ground && returnAt == 0) {
             returnAt = now + RETURN_DELAY_MS;
         }
         if (returnAt != 0 && now >= returnAt) {
@@ -131,10 +139,10 @@ public class MaceSwapMod implements ClientModInitializer {
         if (me.isUsingItem()) return;
 
         double y = me.getY();
-        if (Double.isNaN(peakY) || me.onGround() || y > peakY) peakY = y;
+        if (Double.isNaN(peakY) || ground || y > peakY) peakY = y;
         boolean fallOk = (peakY - y) >= MIN_FALL_DISTANCE;
+        boolean airOk = !AIR_ONLY || !ground;
 
-        boolean ground = me.onGround();
         if (ground != lastOnGround) {
             locked = false;
             lastOnGround = ground;
@@ -143,7 +151,7 @@ public class MaceSwapMod implements ClientModInitializer {
         boolean targetInReach = hasTargetInFront(mc, me);
         if (!targetInReach || !fallOk) locked = false;
 
-        if (targetInReach && fallOk && !locked) {
+        if (targetInReach && fallOk && airOk && !locked) {
             if (detectedAt == 0) detectedAt = now;
             if (now - detectedAt >= SWITCH_DELAY_MS) {
                 int maceSlot = findMaceInHotbar(inv);
