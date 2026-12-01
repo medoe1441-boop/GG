@@ -103,7 +103,7 @@ public class MaceSwapMod implements ClientModInitializer {
         }
 
         // Fractional size
-        float size = 0.3f;
+        float size = 0.6f;
         float margin = 8.0f;
 
         // Bottom-right position
