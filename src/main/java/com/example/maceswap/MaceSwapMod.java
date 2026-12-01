@@ -17,7 +17,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Items;
@@ -43,13 +43,13 @@ public class MaceSwapMod implements ClientModInitializer {
     private static final boolean STUN_SLAM = true;
     private static final long STUN_SWAP_DELAY_MS = 30;
 
-    // ---- TARGET SETTINGS (NEW) ----
+    // ---- TARGET SETTINGS ----
 
     // لاعبين
     private static final boolean TARGET_PLAYERS = true;
-    // موبات معادية (زومبي، سكيليتون، كريبر...)
-    private static final boolean TARGET_HOSTILE_MOBS = true;
-    // أي كائن حي تاني (حيوانات، فيلاجرز...) - لو true بيتجاهل اللي فوق
+    // كل الموبات (معادية، مسالمة، أليفة)
+    private static final boolean TARGET_ALL_MOBS = true;
+    // أي كائن حي (بيشمل كل حاجة فوق) - سيبه false
     private static final boolean TARGET_ALL_LIVING = false;
 
     // ---------------------------------------
@@ -336,7 +336,7 @@ public class MaceSwapMod implements ClientModInitializer {
 
         if (TARGET_PLAYERS && other instanceof Player) return true;
 
-        if (TARGET_HOSTILE_MOBS && other instanceof Enemy) return true;
+        if (TARGET_ALL_MOBS && other instanceof Mob) return true;
 
         return false;
     }
