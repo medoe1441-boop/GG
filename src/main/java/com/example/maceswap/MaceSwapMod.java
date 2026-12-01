@@ -2,34 +2,51 @@ package com.example.maceswap;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Client-side only. Switches the hotbar to the mace when a player is in reach.
- * It NEVER attacks - you do the hitting. After you click (hit or miss) it
- * returns to the slot you were on before.
+ * MaceSwap + Auto Stun Slam
+ *
+ * Features:
+ * - Detects players in front.
+ * - Tracks falling distance.
+ * - Automatically attacks with an axe to stun an active shield.
+ * - Switches to mace and attacks immediately after the axe.
+ * - Automatically restores the previous hotbar slot.
  */
+
 public class MaceSwapMod implements ClientModInitializer {
 
-    // ---- settings (change and rebuild) ----
-    private static final double REACH = 6.0;             // blocks
-    private static final double FOV = 200.0;             // degrees
-    private static final double MIN_FALL_DISTANCE = 3.0; // 0 = swap even when standing on the ground
-    private static final long SWITCH_DELAY_MS = 30;      // wait before swapping to the mace
-    private static final long RETURN_DELAY_MS = 120;     // wait after your click before swapping back
-    private static final boolean SWITCH_BACK = true;
-    // ---------------------------------------
+    // =============== SETTINGS ===============
 
-    private int previousSlot = -1;
+    private static final double SCAN_REACH = 6.0;
+    private static final double ATTACK_REACH = 3.0;
+
+    private static final double FOV = 60.0;
+
+    private static final double MIN_FALL_DISTANCE = 3.0;
+
+    private static final long SWITCH_DELAY_MS = 30;
+
+    private static final boolean AUTO_STUN_SLAM = true;
+    private static final boolean AUTO_ATTACK = true;
+    private static final boolean SWITCH_BACK = true;
+
+    // =========================================
+
     private long detectedAt = 0;
-    private long returnAt = 0;
-    private boolean locked = false;        // no re-swap until the situation resets
-    private boolean lastAttackDown = false;
+
+    private boolean locked = false;
+
     private double peakY = Double.NaN;
 
     @Override
@@ -38,96 +55,248 @@ public class MaceSwapMod implements ClientModInitializer {
     }
 
     private void onTick(Minecraft mc) {
+
         LocalPlayer me = mc.player;
-        if (me == null || mc.level == null) return;
 
-        long now = System.currentTimeMillis();
-        Inventory inv = me.getInventory();
-
-        // click detection (rising edge of the attack key)
-        boolean attackDown = mc.options.keyAttack.isDown();
-        boolean clicked = attackDown && !lastAttackDown;
-        lastAttackDown = attackDown;
-
-        boolean onMace = inv.getItem(inv.getSelectedSlot()).is(Items.MACE);
-
-        // you changed the slot yourself -> forget the old plan
-        if (previousSlot != -1 && !onMace) {
-            previousSlot = -1;
-            returnAt = 0;
-        }
-
-        // after a click with the mace: schedule the return
-        if (SWITCH_BACK && previousSlot != -1 && onMace && clicked && returnAt == 0) {
-            returnAt = now + RETURN_DELAY_MS;
-        }
-        if (returnAt != 0 && now >= returnAt) {
-            if (previousSlot != -1 && onMace) {
-                inv.setSelectedSlot(previousSlot);
-                locked = true; // don't jump back to the mace while the same target is still there
-            }
-            previousSlot = -1;
-            returnAt = 0;
+        if (me == null || mc.level == null || mc.gameMode == null) {
             return;
         }
 
-        if (me.isUsingItem()) return;
+        if (!me.isAlive()) {
+            reset();
+            return;
+        }
 
-        // fall tracking
+        Inventory inv = me.getInventory();
+
+        long now = System.currentTimeMillis();
+
+        // Track highest position while jumping
         double y = me.getY();
-        if (Double.isNaN(peakY) || me.onGround() || y > peakY) peakY = y;
-        boolean fallOk = (peakY - y) >= MIN_FALL_DISTANCE;
 
-        boolean targetInReach = hasTargetInFront(mc, me);
-        if (!targetInReach || !fallOk) locked = false;
+        if (Double.isNaN(peakY) || me.onGround() || y > peakY) {
+            peakY = y;
+        }
 
-        if (targetInReach && fallOk && !locked) {
-            if (detectedAt == 0) detectedAt = now;
-            if (now - detectedAt >= SWITCH_DELAY_MS) {
-                int maceSlot = findMaceInHotbar(inv);
-                if (maceSlot != -1 && inv.getSelectedSlot() != maceSlot) {
-                    if (previousSlot == -1) previousSlot = inv.getSelectedSlot();
-                    inv.setSelectedSlot(maceSlot);
-                }
-            }
-        } else {
+        // Only activate while falling
+        boolean falling = !me.onGround()
+                && me.getDeltaMovement().y < 0.0;
+
+        boolean fallOk = falling
+                && (peakY - y) >= MIN_FALL_DISTANCE;
+
+        // Reset after landing
+        if (me.onGround()) {
+            locked = false;
             detectedAt = 0;
-            // fallback: nobody around anymore -> go back
-            if (previousSlot != -1 && nearestDistance(mc, me) > REACH + 1.0) {
-                if (SWITCH_BACK && onMace) inv.setSelectedSlot(previousSlot);
-                previousSlot = -1;
-                returnAt = 0;
+        }
+
+        if (!AUTO_ATTACK || !AUTO_STUN_SLAM) {
+            return;
+        }
+
+        if (me.isUsingItem()) {
+            return;
+        }
+
+        // Find the closest player in front
+        Player target = findTarget(mc, me);
+
+        if (target == null || !fallOk) {
+            detectedAt = 0;
+            return;
+        }
+
+        // Prevent repeated attacks during the same fall
+        if (locked) {
+            return;
+        }
+
+        // Wait before attacking
+        if (detectedAt == 0) {
+            detectedAt = now;
+        }
+
+        if (now - detectedAt < SWITCH_DELAY_MS) {
+            return;
+        }
+
+        // Wait until target is within actual attack range
+        if (me.distanceTo(target) > ATTACK_REACH) {
+            return;
+        }
+
+        // Execute combo
+        boolean success = executeStunSlam(mc, me, target);
+
+        if (success) {
+            locked = true;
+        }
+
+        detectedAt = 0;
+    }
+
+    // =============== STUN SLAM ===============
+
+    private boolean executeStunSlam(
+            Minecraft mc,
+            LocalPlayer me,
+            Player target
+    ) {
+
+        Inventory inv = me.getInventory();
+
+        int originalSlot = inv.getSelectedSlot();
+
+        int axeSlot = findAxeInHotbar(inv);
+        int maceSlot = findMaceInHotbar(inv);
+
+        if (maceSlot == -1) {
+            return false;
+        }
+
+        // STEP 1: Stun the shield using the axe
+        if (target.isBlocking() && axeSlot != -1) {
+
+            selectSlot(mc, inv, axeSlot);
+
+            mc.gameMode.attack(me, target);
+            me.swing(InteractionHand.MAIN_HAND);
+        }
+
+        // STEP 2: Switch to mace immediately
+        selectSlot(mc, inv, maceSlot);
+
+        // STEP 3: Hit the target with the mace
+        mc.gameMode.attack(me, target);
+        me.swing(InteractionHand.MAIN_HAND);
+
+        // STEP 4: Return to previous slot
+        if (SWITCH_BACK) {
+            selectSlot(mc, inv, originalSlot);
+        }
+
+        return true;
+    }
+
+    // =============== TARGET DETECTION ===============
+
+    private static Player findTarget(
+            Minecraft mc,
+            LocalPlayer me
+    ) {
+
+        Vec3 look = me.getLookAngle();
+
+        double halfFov = FOV / 2.0;
+
+        Player bestTarget = null;
+
+        double bestDistance = Double.MAX_VALUE;
+
+        for (Player other : mc.level.players()) {
+
+            if (other == me
+                    || other.isSpectator()
+                    || !other.isAlive()) {
+                continue;
+            }
+
+            double distance = me.distanceTo(other);
+
+            if (distance > SCAN_REACH) {
+                continue;
+            }
+
+            if (!me.hasLineOfSight(other)) {
+                continue;
+            }
+
+            Vec3 direction = other.getEyePosition()
+                    .subtract(me.getEyePosition());
+
+            if (direction.lengthSqr() < 1.0E-6) {
+                continue;
+            }
+
+            double dot = Math.max(
+                    -1.0,
+                    Math.min(1.0, look.dot(direction.normalize()))
+            );
+
+            double angle = Math.toDegrees(Math.acos(dot));
+
+            if (angle > halfFov) {
+                continue;
+            }
+
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                bestTarget = other;
             }
         }
+
+        return bestTarget;
     }
 
-    private static boolean hasTargetInFront(Minecraft mc, LocalPlayer me) {
-        Vec3 look = me.getLookAngle();
-        double halfFov = FOV / 2.0;
-        for (Player other : mc.level.players()) {
-            if (other == me || other.isSpectator() || !other.isAlive()) continue;
-            if (me.distanceTo(other) > REACH) continue;
-            Vec3 to = other.getEyePosition().subtract(me.getEyePosition());
-            if (to.lengthSqr() < 1.0E-6) return true;
-            double dot = Math.max(-1.0, Math.min(1.0, look.dot(to.normalize())));
-            if (Math.toDegrees(Math.acos(dot)) <= halfFov) return true;
-        }
-        return false;
-    }
-
-    private static double nearestDistance(Minecraft mc, LocalPlayer me) {
-        double best = Double.MAX_VALUE;
-        for (Player other : mc.level.players()) {
-            if (other == me || other.isSpectator() || !other.isAlive()) continue;
-            best = Math.min(best, me.distanceTo(other));
-        }
-        return best;
-    }
+    // =============== HOTBAR FUNCTIONS ===============
 
     private static int findMaceInHotbar(Inventory inv) {
+
         for (int i = 0; i < 9; i++) {
-            if (inv.getItem(i).is(Items.MACE)) return i;
+
+            if (inv.getItem(i).is(Items.MACE)) {
+                return i;
+            }
         }
+
         return -1;
+    }
+
+    private static int findAxeInHotbar(Inventory inv) {
+
+        for (int i = 0; i < 9; i++) {
+
+            if (inv.getItem(i).getItem() instanceof AxeItem) {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    // =============== SLOT SWITCHING ===============
+
+    private static void selectSlot(
+            Minecraft mc,
+            Inventory inv,
+            int slot
+    ) {
+
+        if (slot < 0 || slot > 8) {
+            return;
+        }
+
+        if (inv.getSelectedSlot() == slot) {
+            return;
+        }
+
+        inv.setSelectedSlot(slot);
+
+        if (mc.getConnection() != null) {
+
+            mc.getConnection().send(
+                    new ServerboundSetCarriedItemPacket(slot)
+            );
+        }
+    }
+
+    // =============== RESET ===============
+
+    private void reset() {
+
+        detectedAt = 0;
+        locked = false;
+        peakY = Double.NaN;
     }
 }
