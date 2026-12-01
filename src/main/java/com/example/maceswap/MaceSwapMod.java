@@ -30,7 +30,7 @@ public class MaceSwapMod implements ClientModInitializer {
 
     private void onTick(Minecraft mc) {
         LocalPlayer me = mc.player;
-        if (me == null || mc.level == null || mc.screen != null) return; // in-game, no menu open
+        if (me == null || mc.level == null) return;
         if (me.isUsingItem()) return; // don't interrupt eating / bow / shield
 
         double nearest = nearestPlayerDistance(mc, me);
