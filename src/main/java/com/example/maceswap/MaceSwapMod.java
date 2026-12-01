@@ -99,7 +99,7 @@ public class MaceSwapMod implements ClientModInitializer {
             return;
         }
 
-        int size = 8;
+        int size = 2;
         int margin = 8;
 
         // Bottom-right position
