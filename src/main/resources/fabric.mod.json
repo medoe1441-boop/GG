@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "maceswap",
   "version": "${version}",
-  "name": "Mace Swap",
+  "name": "Sayoda",
   "description": "Switches to the mace when a player gets close. Never attacks for you.",
   "authors": [],
   "environment": "client",
