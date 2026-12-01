@@ -54,7 +54,7 @@ public class MaceSwapMod implements ClientModInitializer {
         toggleKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.maceswap.toggle",
                 InputConstants.Type.KEYSYM,
-                InputConstants.KEY_K,
+                InputConstants.KEY_PAGEDOWN,
                 category));
 
         ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
