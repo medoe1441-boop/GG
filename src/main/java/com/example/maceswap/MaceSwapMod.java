@@ -1,4 +1,3 @@
-
 package com.example.maceswap;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -16,6 +15,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Items;
@@ -40,6 +42,15 @@ public class MaceSwapMod implements ClientModInitializer {
 
     private static final boolean STUN_SLAM = true;
     private static final long STUN_SWAP_DELAY_MS = 30;
+
+    // ---- TARGET SETTINGS (NEW) ----
+
+    // لاعبين
+    private static final boolean TARGET_PLAYERS = true;
+    // موبات معادية (زومبي، سكيليتون، كريبر...)
+    private static final boolean TARGET_HOSTILE_MOBS = true;
+    // أي كائن حي تاني (حيوانات، فيلاجرز...) - لو true بيتجاهل اللي فوق
+    private static final boolean TARGET_ALL_LIVING = false;
 
     // ---------------------------------------
 
@@ -313,6 +324,23 @@ public class MaceSwapMod implements ClientModInitializer {
 
     // ================= TARGET DETECTION =================
 
+    private static boolean isValidTarget(LocalPlayer me, Entity other) {
+
+        if (other == me || other.isSpectator() || !other.isAlive()) {
+            return false;
+        }
+
+        if (!(other instanceof LivingEntity)) return false;
+
+        if (TARGET_ALL_LIVING) return true;
+
+        if (TARGET_PLAYERS && other instanceof Player) return true;
+
+        if (TARGET_HOSTILE_MOBS && other instanceof Enemy) return true;
+
+        return false;
+    }
+
     private static boolean hasTargetInFront(
             Minecraft mc,
             LocalPlayer me
@@ -322,11 +350,9 @@ public class MaceSwapMod implements ClientModInitializer {
 
         double halfFov = FOV / 2.0;
 
-        for (Player other : mc.level.players()) {
+        for (Entity other : mc.level.entitiesForRendering()) {
 
-            if (other == me || other.isSpectator() || !other.isAlive()) {
-                continue;
-            }
+            if (!isValidTarget(me, other)) continue;
 
             if (me.distanceTo(other) > REACH) continue;
 
@@ -357,11 +383,9 @@ public class MaceSwapMod implements ClientModInitializer {
 
         double best = Double.MAX_VALUE;
 
-        for (Player other : mc.level.players()) {
+        for (Entity other : mc.level.entitiesForRendering()) {
 
-            if (other == me || other.isSpectator() || !other.isAlive()) {
-                continue;
-            }
+            if (!isValidTarget(me, other)) continue;
 
             best = Math.min(best, me.distanceTo(other));
         }
