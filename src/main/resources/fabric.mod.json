@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "maceswap",
+  "version": "${version}",
+  "name": "Mace Swap",
+  "description": "Switches to the mace when a player gets close. Never attacks for you.",
+  "authors": [],
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.example.maceswap.MaceSwapMod"]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.0",
+    "minecraft": ">=26.2",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
