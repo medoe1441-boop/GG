@@ -86,7 +86,7 @@ public class MaceSwapMod implements ClientModInitializer {
                 new KeyMapping(
                         "key.maceswap.toggle",
                         InputConstants.Type.KEYSYM,
-                        InputConstants.KEY_PAGEDOWN,
+                        InputConstants.KEY_END,
                         category
                 )
         );
