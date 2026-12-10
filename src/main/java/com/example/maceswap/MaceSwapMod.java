@@ -1,4 +1,3 @@
-
 package com.example.maceswap;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -46,8 +45,11 @@ public class MaceSwapMod implements ClientModInitializer {
 
     // ---- TARGET SETTINGS ----
 
+    // لاعبين
     private static final boolean TARGET_PLAYERS = true;
+    // كل الموبات (معادية، مسالمة، أليفة)
     private static final boolean TARGET_ALL_MOBS = true;
+    // أي كائن حي (بيشمل كل حاجة فوق) - سيبه false
     private static final boolean TARGET_ALL_LIVING = false;
 
     // ---------------------------------------
@@ -65,9 +67,6 @@ public class MaceSwapMod implements ClientModInitializer {
     private boolean locked = false;
     private boolean lastAttackDown = false;
     private boolean lastOnGround = true;
-
-    // New: detect the start of a toggle-key press
-    private boolean lastToggleDown = false;
 
     private double peakY = Double.NaN;
 
@@ -109,16 +108,20 @@ public class MaceSwapMod implements ClientModInitializer {
             DeltaTracker deltaTracker
     ) {
 
+        // Hide after 1 second
         if (System.currentTimeMillis() >= statusUntil) {
             return;
         }
 
+        // Fractional size
         float size = 0.6f;
         float margin = 8.0f;
 
+        // Bottom-right position
         float x = graphics.guiWidth() - margin - size;
         float y = graphics.guiHeight() - margin - size;
 
+        // Green = ON / Red = OFF
         int color = enabled ? 0xFF39E66D : 0xFFFF4545;
 
         Matrix3x2fStack matrices = graphics.pose();
@@ -128,6 +131,7 @@ public class MaceSwapMod implements ClientModInitializer {
         matrices.translate(x, y);
         matrices.scale(size, size);
 
+        // Draw one tiny pixel
         graphics.fill(
                 0, 0,
                 1, 1,
@@ -154,10 +158,8 @@ public class MaceSwapMod implements ClientModInitializer {
 
         LocalPlayer me = mc.player;
 
-        // Detect a new key press instead of consumeClick()
-        boolean toggleDown = toggleKey.isDown();
-
-        if (toggleDown && !lastToggleDown) {
+        // Toggle with Page Down
+        while (toggleKey.consumeClick()) {
 
             enabled = !enabled;
 
@@ -166,8 +168,6 @@ public class MaceSwapMod implements ClientModInitializer {
             // Show lamp for 1 second
             statusUntil = System.currentTimeMillis() + 1000;
         }
-
-        lastToggleDown = toggleDown;
 
         if (me == null || mc.level == null) return;
 
